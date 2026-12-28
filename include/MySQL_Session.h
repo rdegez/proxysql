@@ -116,6 +116,8 @@ class Query_Info {
 	uint64_t waiting_since;
 	// The request returned more than one result (multi-statement or CALL); see #6229.
 	bool multi_result;
+	// Set when a write refused with error 1290 (read-only) was re-run: at most once.
+	bool read_only_retried;
 	std::string show_warnings_prev_query_digest;
 
 	Query_Info();

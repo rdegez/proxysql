@@ -632,6 +632,7 @@ Query_Info::Query_Info()
 	last_insert_id = 0;
 	rows_sent=0;
 	multi_result=false;
+	read_only_retried=false;
 	start_time=0;
 	end_time=0;
 	stmt_client_id=0;
@@ -676,6 +677,7 @@ void Query_Info::begin(unsigned char *_p, int len, bool mysql_header) {
 	last_insert_id = 0;
 	rows_sent=0;
 	multi_result=false;
+	read_only_retried=false;
 	sess->gtid_hid=-1;
 	stmt_client_id=0;
 }
@@ -7262,6 +7264,42 @@ bool MySQL_Session::handler_minus1_HandleErrorCodes(MySQL_Data_Stream *myds, int
 			}
 			//handler_ret = -1;
 			//return handler_ret;
+			break;
+		case 1290: // ER_OPTION_PREVENTS_STATEMENT, here only for --read-only / --super-read-only
+			// Refused before execution: the server is read-only now (switchover). Demote it as the
+			// read_only monitor would, then re-run the query once if nothing session-side can be
+			// lost; it waits for a writer up to connect_timeout_server_max. Own budget, not
+			// query_retries_on_failure: a refused write cannot be applied twice (#6652).
+			if (mysql_thread___retry_on_read_only_error && strstr(mysql_error(myconn->mysql), "read-only")) {
+				MySrvC *srv = myconn->parent;
+				if (srv->get_status() == MYSQL_SERVER_STATUS_ONLINE) {
+					MyHGM->read_only_action_v2(std::list<read_only_server_t> {
+						read_only_server_t { std::string(srv->address), srv->port, 1 } });
+				}
+				if (srv->get_status() == MYSQL_SERVER_STATUS_OFFLINE_HARD // demoted
+					&& status == PROCESSING_QUERY && CurrentQuery.read_only_retried == false
+					&& CurrentQuery.MyComQueryCmd != MYSQL_COM_QUERY_CALL // may change session state first
+					&& CurrentQuery.multi_result == false && locked_on_hostgroup == -1
+					&& myconn->reusable == true && myconn->IsAutoCommit() == true
+					// Not IsActiveTransaction(): after any server error it reports true
+					// (unknown_transaction_status). An ERR packet does not update server_status,
+					// so this is the state before the refused statement, which changed nothing.
+					&& (myconn->mysql->server_status & SERVER_STATUS_IN_TRANS) == 0
+					&& myconn->MultiplexDisabled() == false) {
+					CurrentQuery.read_only_retried = true;
+					proxy_warning("Server %s:%d refused a write with read-only error 1290: retrying query on hostgroup %d\n",
+						srv->address, srv->port, current_hostgroup);
+					myds->destroy_MySQL_Connection_From_Pool(true);
+					myds->fd=0;
+					myds->DSS=STATE_NOT_INITIALIZED;
+					set_previous_status_mode3();
+					if (*errmsg) {
+						free(*errmsg);
+						*errmsg = NULL;
+					}
+					return true; // NEXT_IMMEDIATE(CONNECTING_SERVER)
+				}
+			}
 			break;
 		case 1153: // ER_NET_PACKET_TOO_LARGE
 			proxy_warning("Error ER_NET_PACKET_TOO_LARGE during query on (%d,%s,%d,%lu): %d, %s\n", myconn->parent->myhgc->hid, myconn->parent->address, myconn->parent->port, myconn->get_mysql_thread_id(), myerr, mysql_error(myconn->mysql));

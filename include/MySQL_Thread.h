@@ -769,6 +769,7 @@ class MySQL_Threads_Handler
 		bool autocommit_false_not_reusable;
 		bool autocommit_false_is_transaction;
 		bool verbose_query_error;
+		bool retry_on_read_only_error;
 		int max_allowed_packet;
 		bool automatic_detect_sqli;
 		bool firewall_whitelist_enabled;

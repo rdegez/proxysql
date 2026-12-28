@@ -474,6 +474,7 @@ static char * mysql_thread_variables_names[]= {
 	(char *)"autocommit_false_not_reusable",
 	(char *)"autocommit_false_is_transaction",
 	(char *)"verbose_query_error",
+	(char *)"retry_on_read_only_error",
 	(char *)"hostgroup_manager_verbose",
 	(char *)"binlog_reader_connect_retry_msec",
 	(char *)"threshold_query_length",
@@ -1533,6 +1534,7 @@ MySQL_Threads_Handler::MySQL_Threads_Handler() {
 	variables.autocommit_false_not_reusable=false;
 	variables.autocommit_false_is_transaction=false;
 	variables.verbose_query_error = false;
+	variables.retry_on_read_only_error = false;
 	variables.query_digests=true;
 	variables.query_digests_lowercase=false;
 	variables.query_digests_replace_null=false;
@@ -3075,6 +3077,7 @@ char ** MySQL_Threads_Handler::get_variables_list() {
 		VariablesPointers_bool["stats_time_query_processor"]      = make_tuple(&variables.stats_time_query_processor,      false);
 		VariablesPointers_bool["use_tcp_keepalive"]               = make_tuple(&variables.use_tcp_keepalive,               false);
 		VariablesPointers_bool["verbose_query_error"]             = make_tuple(&variables.verbose_query_error,             false);
+		VariablesPointers_bool["retry_on_read_only_error"]        = make_tuple(&variables.retry_on_read_only_error,        false);
 		VariablesPointers_bool["ignore_min_gtid_annotations"]     = make_tuple(&variables.ignore_min_gtid_annotations,     false);
 #ifdef IDLE_THREADS
 		VariablesPointers_bool["session_idle_show_processlist"] = make_tuple(&variables.session_idle_show_processlist, false);
@@ -5638,6 +5641,7 @@ void MySQL_Thread::refresh_variables() {
 	REFRESH_VARIABLE_BOOL(autocommit_false_not_reusable);
 	REFRESH_VARIABLE_BOOL(autocommit_false_is_transaction);
 	REFRESH_VARIABLE_BOOL(verbose_query_error);
+	REFRESH_VARIABLE_BOOL(retry_on_read_only_error);
 	REFRESH_VARIABLE_BOOL(commands_stats);
 	REFRESH_VARIABLE_BOOL(query_digests);
 	REFRESH_VARIABLE_BOOL(query_digests_lowercase);
